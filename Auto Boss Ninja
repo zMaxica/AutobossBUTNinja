@@ -33,7 +33,7 @@ for _, name in ipairs(BOSS_PRIORITY) do selectedBosses[name] = true end
 local currentTarget = nil
 local farmConnection = nil
 local questInProgress = false
-
+local lockedBoss = nil
 -- ==================== HELPER ====================
 
 local function getHRP()
@@ -60,12 +60,37 @@ local function isQuestReady(questId)
 	return ok and result
 end
 
+local function getAliveBoss(name)
+
+	local hrp = getHRP()
+	if not hrp then return nil end
+
+	local nearest
+	local shortest = math.huge
+
+	for _, model in pairs(workspace.EnemyService:GetChildren()) do
+		
+		if model.Name == name then
+			
+			local hum = model:FindFirstChild("Humanoid")
+
+			if hum and hum.Health > 100 then
+				
+				local dist = (model:GetPivot().Position - hrp.Position).Magnitude
+
+				if dist < shortest then
+					shortest = dist
+					nearest = model
+				end
+			end
+		end
+	end
+
+	return nearest
+end
+
 local function isBossAlive(name)
-	local model = workspace.EnemyService:FindFirstChild(name)
-	if not model then return false end
-	local hum = model:FindFirstChild("Humanoid")
-	if not hum then return false end
-	return hum.Health > 100
+	return getAliveBoss(name) ~= nil
 end
 
 local function getBestAvailableBoss()
@@ -81,7 +106,17 @@ local function snapToBoss(name)
 	local hrp = getHRP()
 	if not hrp then return end
 
-	local model = workspace.EnemyService:FindFirstChild(name)
+local model = lockedBoss
+
+if not model
+or not model.Parent
+or model.Name ~= name
+or not model:FindFirstChild("Humanoid")
+or model.Humanoid.Health <= 100 then
+	
+	lockedBoss = getAliveBoss(name)
+	model = lockedBoss
+end
 	if not model then return end
 
 	local hum = model:FindFirstChild("Humanoid")
@@ -89,7 +124,6 @@ local function snapToBoss(name)
 
 	local bossCF = model:GetPivot()
 
-	-- ด้านหลังบอส
 	local backOffset = 8
 
 	local targetPos = bossCF.Position - bossCF.LookVector * backOffset
@@ -497,6 +531,7 @@ toggleBtn.MouseButton1Click:Connect(function()
 		toggleBtn.BackgroundColor3 = Color3.fromRGB(30, 80, 40)
 		ts.Color = Color3.fromRGB(60, 180, 80)
 		currentTarget = nil
+		lockedBoss = nil
 		questInProgress = false
 		if farmConnection then farmConnection:Disconnect() end
 		updateStatus()
